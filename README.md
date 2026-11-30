@@ -9,7 +9,7 @@ limiter — controlled by **exactly one knob**, from *Quiet Night* to *Full Cine
 
 No 40-band equalizer. No driver-config text files. No cloud. Just make the voices audible.
 
-> Status: File processing is available; live mode and the desktop GUI are in progress. See [`PLAN.md`](./PLAN.md) for the roadmap.
+> Status: File and live processing are available; the desktop GUI is in progress. See [`PLAN.md`](./PLAN.md) for the roadmap.
 
 ## Install and test
 
@@ -38,6 +38,9 @@ mumblefix movie.mkv -o movie.fixed.wav --preset night
 # Keep dialogue natural while compressing effects
 mumblefix movie.mkv -o movie.fixed.wav --preset night --vad on
 
+# Clamp sudden loudness jumps
+mumblefix movie.mkv -o movie.fixed.wav --commercial-guard on --commercial-sensitivity 1.2
+
 # Dial it in by hand (0 = full cinema, 1 = aggressive night mode)
 mumblefix movie.mkv -o out.wav --intensity 0.7
 
@@ -58,6 +61,8 @@ the selected output device:
 mumblefix devices
 mumblefix live --preset tv --output-device "Headphones"
 mumblefix live --preset night --vad on
+
+mumblefix live --preset tv --commercial-guard on
 ```
 
 Use a different output device (such as headphones) if the original audio is still audible from
@@ -68,6 +73,10 @@ buffers. Increase the block size if the audio underruns.
 Speech-aware compression is enabled by default for the `night` preset and can be controlled with
 `--vad on|off`. It uses WebRTC VAD; speech blocks retain a natural dynamic range, while effects
 blocks use the full compression setting.
+
+The optional commercial-blast guard watches short-term RMS loudness for jumps over a 6 dB threshold
+and fades its extra reduction back as the new level settles. Set `--commercial-sensitivity` from
+0.5 (less sensitive) to 2 (more sensitive); the default is 1.
 
 ## Configuration
 

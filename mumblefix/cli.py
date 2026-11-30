@@ -4,6 +4,7 @@ import click
 from pathlib import Path
 
 from mumblefix import __version__
+from mumblefix.core.commercial_guard import CommercialBlastGuard
 from mumblefix.core.presets import PRESET_INTENSITIES
 from mumblefix.io.decode import decode_audio
 from mumblefix.io.encode import encode_wav
@@ -54,6 +55,8 @@ def hello() -> None:
 @click.option("--intensity", type=click.FloatRange(0, 1))
 @click.option("--dry-run", is_flag=True, help="Analyze the input without writing an output file.")
 @click.option("--vad", type=click.Choice(("on", "off")), help="Speech-aware compression; defaults on for night.")
+@click.option("--commercial-guard", type=click.Choice(("on", "off")), default="off", show_default=True)
+@click.option("--commercial-sensitivity", type=click.FloatRange(0.5, 2), default=1.0, show_default=True)
 def process(
     input_path: Path,
     output_path: Path | None,
@@ -61,6 +64,8 @@ def process(
     intensity: float | None,
     dry_run: bool,
     vad: str | None,
+    commercial_guard: str,
+    commercial_sensitivity: float,
 ) -> None:
     """Process an audio file and write a WAV output."""
     config = _load_config()
@@ -84,7 +89,15 @@ def process(
             return
         assert output_path is not None
         use_vad = selected_preset == "night" if vad is None else vad == "on"
-        processed = process_audio(samples, sample_rate, selected_intensity, config.target_dbfs, use_vad)
+        guard = CommercialBlastGuard(commercial_sensitivity) if commercial_guard == "on" else None
+        processed = process_audio(
+            samples,
+            sample_rate,
+            selected_intensity,
+            config.target_dbfs,
+            use_vad,
+            commercial_guard=guard,
+        )
         encode_wav(output_path, processed, sample_rate)
     except (OSError, RuntimeError, ValueError) as error:
         raise click.ClickException(str(error)) from error
@@ -112,12 +125,16 @@ def show_presets() -> None:
 @click.option("--preset", type=click.Choice(tuple(PRESET_INTENSITIES)))
 @click.option("--intensity", type=click.FloatRange(0, 1))
 @click.option("--vad", type=click.Choice(("on", "off")), help="Speech-aware compression; defaults on for night.")
+@click.option("--commercial-guard", type=click.Choice(("on", "off")), default="off", show_default=True)
+@click.option("--commercial-sensitivity", type=click.FloatRange(0.5, 2), default=1.0, show_default=True)
 @click.option("--output-device", help="Output device name; defaults to the system default speaker.")
 @click.option("--blocksize", type=click.IntRange(128, 8192), default=512, show_default=True)
 def live(
     preset: str | None,
     intensity: float | None,
     vad: str | None,
+    commercial_guard: str,
+    commercial_sensitivity: float,
     output_device: str | None,
     blocksize: int,
 ) -> None:
@@ -127,6 +144,14 @@ def live(
         selected_preset = preset or config.default_preset
         selected_intensity = config.intensity_for(selected_preset, intensity)
         use_vad = selected_preset == "night" if vad is None else vad == "on"
-        run_live(selected_preset, selected_intensity, output_device or config.default_device, blocksize, use_vad)
+        run_live(
+            selected_preset,
+            selected_intensity,
+            output_device or config.default_device,
+            blocksize,
+            use_vad,
+            commercial_guard == "on",
+            commercial_sensitivity,
+        )
     except (OSError, RuntimeError, ValueError) as error:
         raise click.ClickException(str(error)) from error

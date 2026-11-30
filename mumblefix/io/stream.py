@@ -7,6 +7,7 @@ from types import ModuleType
 import numpy as np
 
 from mumblefix.core.presets import resolve_intensity
+from mumblefix.core.vad import VoiceActivityDetector
 from mumblefix.processor import process_live_block
 
 
@@ -50,7 +51,15 @@ def list_devices() -> list[str]:
     return lines
 
 
-def process_stream(recorder, player, intensity: float, sample_rate: int, blocksize: int, stop: threading.Event) -> None:
+def process_stream(
+    recorder,
+    player,
+    intensity: float,
+    sample_rate: int,
+    blocksize: int,
+    stop: threading.Event,
+    vad_detector: VoiceActivityDetector | None = None,
+) -> None:
     while not stop.is_set():
         block = np.asarray(recorder.record(numframes=blocksize), dtype=np.float32)
         if block.size == 0:
@@ -59,22 +68,31 @@ def process_stream(recorder, player, intensity: float, sample_rate: int, blocksi
             block = np.repeat(block[:, np.newaxis], 2, axis=1)
         elif block.shape[1] > 2:
             block = block[:, :2]
-        processed = process_live_block(block, sample_rate, intensity)
+        speech = vad_detector.process(block) if vad_detector is not None else False
+        processed = process_live_block(block, sample_rate, intensity, speech_present=speech)
         player.play(processed)
 
 
-def run_live(preset: str, intensity: float | None, output_device: str | None, blocksize: int) -> None:
+def run_live(
+    preset: str,
+    intensity: float | None,
+    output_device: str | None,
+    blocksize: int,
+    vad: bool | None = None,
+) -> None:
     sc = _soundcard()
     level = resolve_intensity(preset, intensity)
     speaker = sc.default_speaker() if output_device is None else sc.get_speaker(output_device)
     microphone = get_loopback_microphone(sc.default_speaker(), sc)
     sample_rate = 48000
     stop = threading.Event()
+    use_vad = preset == "night" if vad is None else vad
+    detector = VoiceActivityDetector(sample_rate) if use_vad else None
     print(f"Live processing with {microphone.name} → {speaker.name}; press Ctrl-C to stop.")
     try:
         with microphone.recorder(samplerate=sample_rate, blocksize=blocksize) as recorder, speaker.player(
             samplerate=sample_rate, blocksize=blocksize
         ) as player:
-            process_stream(recorder, player, level, sample_rate, blocksize, stop)
+            process_stream(recorder, player, level, sample_rate, blocksize, stop, detector)
     except KeyboardInterrupt:
         stop.set()

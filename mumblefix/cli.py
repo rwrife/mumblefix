@@ -53,7 +53,15 @@ def hello() -> None:
 @click.option("--preset", type=click.Choice(tuple(PRESET_INTENSITIES)))
 @click.option("--intensity", type=click.FloatRange(0, 1))
 @click.option("--dry-run", is_flag=True, help="Analyze the input without writing an output file.")
-def process(input_path: Path, output_path: Path | None, preset: str | None, intensity: float | None, dry_run: bool) -> None:
+@click.option("--vad", type=click.Choice(("on", "off")), help="Speech-aware compression; defaults on for night.")
+def process(
+    input_path: Path,
+    output_path: Path | None,
+    preset: str | None,
+    intensity: float | None,
+    dry_run: bool,
+    vad: str | None,
+) -> None:
     """Process an audio file and write a WAV output."""
     config = _load_config()
     selected_preset = preset or config.default_preset
@@ -75,7 +83,8 @@ def process(input_path: Path, output_path: Path | None, preset: str | None, inte
             click.echo(f"Output target: {stats['target']:.1f} dBFS")
             return
         assert output_path is not None
-        processed = process_audio(samples, sample_rate, selected_intensity, config.target_dbfs)
+        use_vad = selected_preset == "night" if vad is None else vad == "on"
+        processed = process_audio(samples, sample_rate, selected_intensity, config.target_dbfs, use_vad)
         encode_wav(output_path, processed, sample_rate)
     except (OSError, RuntimeError, ValueError) as error:
         raise click.ClickException(str(error)) from error
@@ -102,14 +111,22 @@ def show_presets() -> None:
 @cli.command()
 @click.option("--preset", type=click.Choice(tuple(PRESET_INTENSITIES)))
 @click.option("--intensity", type=click.FloatRange(0, 1))
+@click.option("--vad", type=click.Choice(("on", "off")), help="Speech-aware compression; defaults on for night.")
 @click.option("--output-device", help="Output device name; defaults to the system default speaker.")
 @click.option("--blocksize", type=click.IntRange(128, 8192), default=512, show_default=True)
-def live(preset: str, intensity: float | None, output_device: str | None, blocksize: int) -> None:
+def live(
+    preset: str | None,
+    intensity: float | None,
+    vad: str | None,
+    output_device: str | None,
+    blocksize: int,
+) -> None:
     """Process the system output in real time."""
     try:
         config = _load_config()
         selected_preset = preset or config.default_preset
         selected_intensity = config.intensity_for(selected_preset, intensity)
-        run_live(selected_preset, selected_intensity, output_device or config.default_device, blocksize)
+        use_vad = selected_preset == "night" if vad is None else vad == "on"
+        run_live(selected_preset, selected_intensity, output_device or config.default_device, blocksize, use_vad)
     except (OSError, RuntimeError, ValueError) as error:
         raise click.ClickException(str(error)) from error

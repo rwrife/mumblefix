@@ -15,7 +15,7 @@ def test_cli_processes_wav_and_reduces_loudness_gap(tmp_path) -> None:
     output = tmp_path / "processed.wav"
     sf.write(source, samples, sample_rate)
 
-    result = CliRunner().invoke(cli, [str(source), "-o", str(output), "--preset", "night"])
+    result = CliRunner().invoke(cli, [str(source), "-o", str(output), "--preset", "night", "--vad", "off"])
 
     assert result.exit_code == 0, result.output
     processed, output_rate = sf.read(output, dtype="float32")

@@ -9,7 +9,7 @@ limiter — controlled by **exactly one knob**, from *Quiet Night* to *Full Cine
 
 No 40-band equalizer. No driver-config text files. No cloud. Just make the voices audible.
 
-> Status: File and live processing are available; the desktop GUI is in progress. See [`PLAN.md`](./PLAN.md) for the roadmap.
+> Status: File and live processing are available; the one-knob desktop GUI is available as an optional install. See [`PLAN.md`](./PLAN.md) for the roadmap.
 
 ## Install and test
 
@@ -21,6 +21,10 @@ uv run mumblefix --version
 uv run mumblefix hello
 uv run pytest
 ```
+
+Install the optional desktop app with `uv sync --extra gui --group dev`, then launch it with
+`uv run mumblefix-gui`. It starts live processing automatically and remembers the last preset and
+intensity.
 
 ## Why
 
@@ -78,6 +82,9 @@ blocks use the full compression setting.
 The optional commercial-blast guard watches short-term RMS loudness for jumps over a 6 dB threshold
 and fades its extra reduction back as the new level settles. Set `--commercial-sensitivity` from
 0.5 (less sensitive) to 2 (more sensitive); the default is 1.
+
+Build the standalone, windowed executable on Windows with `build_gui.ps1`; it writes
+`dist/mumblefix-gui.exe`.
 
 ## Configuration
 

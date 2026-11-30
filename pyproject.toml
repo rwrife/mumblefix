@@ -19,9 +19,17 @@ dependencies = [
 
 [project.scripts]
 mumblefix = "mumblefix.cli:cli"
+mumblefix-gui = "mumblefix.gui.app:main"
 
 [dependency-groups]
 dev = ["pytest>=8,<9"]
+
+[project.optional-dependencies]
+gui = [
+  "pyinstaller>=6,<7",
+  "pillow>=10,<14",
+  "pystray>=0.19,<1",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["mumblefix"]

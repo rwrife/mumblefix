@@ -1,0 +1,69 @@
+"""System-audio loopback and playback for live processing."""
+
+import sys
+import threading
+
+import numpy as np
+import soundcard as sc
+
+from mumblefix.core.presets import resolve_intensity
+from mumblefix.processor import process_live_block
+
+
+def get_loopback_microphone(speaker):
+    if sys.platform.startswith("win"):
+        try:
+            return sc.get_microphone(speaker.name, include_loopback=True)
+        except RuntimeError as error:
+            raise RuntimeError(f"WASAPI loopback is not available for {speaker.name}: {error}") from error
+
+    if sys.platform.startswith("linux"):
+        microphones = sc.all_microphones(include_loopback=True)
+        loopbacks = [mic for mic in microphones if "monitor" in mic.name.casefold() or "loopback" in mic.name.casefold()]
+        matching = [mic for mic in loopbacks if speaker.name.casefold() in mic.name.casefold()]
+        if matching:
+            return matching[0]
+        if loopbacks:
+            return loopbacks[0]
+        raise RuntimeError("No PulseAudio/PipeWire monitor source found; enable a monitor source and try again")
+
+    raise RuntimeError("Live loopback mode is supported on Windows (WASAPI) and Linux (PulseAudio/PipeWire) only")
+
+
+def list_devices() -> list[str]:
+    lines = ["Output devices:"]
+    lines.extend(f"  {speaker.name}" for speaker in sc.all_speakers())
+    lines.append("Loopback input devices:")
+    for microphone in sc.all_microphones(include_loopback=True):
+        if "monitor" in microphone.name.casefold() or "loopback" in microphone.name.casefold():
+            lines.append(f"  {microphone.name}")
+    return lines
+
+
+def process_stream(recorder, player, intensity: float, sample_rate: int, blocksize: int, stop: threading.Event) -> None:
+    while not stop.is_set():
+        block = np.asarray(recorder.record(numframes=blocksize), dtype=np.float32)
+        if block.size == 0:
+            continue
+        if block.ndim == 1:
+            block = np.repeat(block[:, np.newaxis], 2, axis=1)
+        elif block.shape[1] > 2:
+            block = block[:, :2]
+        processed = process_live_block(block, sample_rate, intensity)
+        player.play(processed)
+
+
+def run_live(preset: str, intensity: float | None, output_device: str | None, blocksize: int) -> None:
+    level = resolve_intensity(preset, intensity)
+    speaker = sc.default_speaker() if output_device is None else sc.get_speaker(output_device)
+    microphone = get_loopback_microphone(sc.default_speaker())
+    sample_rate = 48000
+    stop = threading.Event()
+    print(f"Live processing with {microphone.name} → {speaker.name}; press Ctrl-C to stop.")
+    try:
+        with microphone.recorder(samplerate=sample_rate, blocksize=blocksize) as recorder, speaker.player(
+            samplerate=sample_rate, blocksize=blocksize
+        ) as player:
+            process_stream(recorder, player, level, sample_rate, blocksize, stop)
+    except KeyboardInterrupt:
+        stop.set()

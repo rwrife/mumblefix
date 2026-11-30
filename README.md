@@ -46,6 +46,7 @@ mumblefix movie.mkv -o out.wav --intensity 0.7
 
 # Inspect configuration and run a no-write analysis
 mumblefix presets
+mumblefix profiles
 mumblefix --list-devices
 mumblefix movie.mkv --dry-run --preset night
 
@@ -95,6 +96,23 @@ intensity = 0.9
 
 `mumblefix presets` shows effective preset levels. `--dry-run` reports the input RMS loudness
 estimate, estimated compressor gain reduction, and output target without writing a file.
+
+Per-app profiles can select a preset automatically in live mode. Windows matches the foreground
+process executable; Linux matches active PulseAudio/PipeWire stream process names. Add mappings to
+`~/.mumblefix.toml`:
+
+```toml
+[profiles."vlc.exe"]
+preset = "cinema"
+intensity = 0.2
+
+[profiles.firefox]
+preset = "night"
+intensity = 0.9
+```
+
+Use the identifiers shown by `mumblefix profiles`; if detection is unavailable or no profile
+matches, live mode uses the configured default preset and intensity.
 
 ## Presets
 

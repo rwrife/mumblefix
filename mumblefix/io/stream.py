@@ -8,6 +8,7 @@ import numpy as np
 
 from mumblefix.core.presets import resolve_intensity
 from mumblefix.core.vad import VoiceActivityDetector
+from mumblefix.core.commercial_guard import CommercialBlastGuard
 from mumblefix.processor import process_live_block
 
 
@@ -59,6 +60,7 @@ def process_stream(
     blocksize: int,
     stop: threading.Event,
     vad_detector: VoiceActivityDetector | None = None,
+    commercial_guard: CommercialBlastGuard | None = None,
 ) -> None:
     while not stop.is_set():
         block = np.asarray(recorder.record(numframes=blocksize), dtype=np.float32)
@@ -70,6 +72,8 @@ def process_stream(
             block = block[:, :2]
         speech = vad_detector.process(block) if vad_detector is not None else False
         processed = process_live_block(block, sample_rate, intensity, speech_present=speech)
+        if commercial_guard is not None:
+            processed = commercial_guard.process_block(processed, sample_rate)
         player.play(processed)
 
 
@@ -79,6 +83,8 @@ def run_live(
     output_device: str | None,
     blocksize: int,
     vad: bool | None = None,
+    commercial_guard: bool = False,
+    commercial_sensitivity: float = 1.0,
 ) -> None:
     sc = _soundcard()
     level = resolve_intensity(preset, intensity)
@@ -88,11 +94,12 @@ def run_live(
     stop = threading.Event()
     use_vad = preset == "night" if vad is None else vad
     detector = VoiceActivityDetector(sample_rate) if use_vad else None
+    guard = CommercialBlastGuard(commercial_sensitivity) if commercial_guard else None
     print(f"Live processing with {microphone.name} → {speaker.name}; press Ctrl-C to stop.")
     try:
         with microphone.recorder(samplerate=sample_rate, blocksize=blocksize) as recorder, speaker.player(
             samplerate=sample_rate, blocksize=blocksize
         ) as player:
-            process_stream(recorder, player, level, sample_rate, blocksize, stop, detector)
+            process_stream(recorder, player, level, sample_rate, blocksize, stop, detector, guard)
     except KeyboardInterrupt:
         stop.set()

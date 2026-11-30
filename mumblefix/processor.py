@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from mumblefix.core.commercial_guard import CommercialBlastGuard
 from mumblefix.core.dsp import compressor, eq_tilt, limiter
 from mumblefix.core.loudness import gain_for_target, measure_loudness
 from mumblefix.core.vad import VoiceActivityDetector
@@ -14,12 +15,15 @@ def process_audio(
     target_dbfs: float = -24.0,
     vad: bool = False,
     detector: VoiceActivityDetector | None = None,
+    commercial_guard: CommercialBlastGuard | None = None,
 ) -> np.ndarray:
     if vad:
         processed = process_with_vad(samples, sample_rate, intensity, detector)
     else:
         processed = process_compressed(samples, sample_rate, intensity)
     normalized = processed * gain_for_target(processed, target_dbfs)
+    if commercial_guard is not None:
+        normalized = process_with_commercial_guard(normalized, sample_rate, commercial_guard)
     return limiter(normalized)
 
 
@@ -35,6 +39,18 @@ def process_with_vad(
         block = audio[start:end]
         speech = vad.process(block, flush=end == audio.shape[0])
         output[start:end] = process_live_block(block, sample_rate, intensity, speech_present=speech)
+    return output
+
+
+def process_with_commercial_guard(
+    samples: np.ndarray, sample_rate: int, guard: CommercialBlastGuard, block_seconds: float = 0.1
+) -> np.ndarray:
+    audio = np.asarray(samples, dtype=np.float32)
+    block_length = max(1, round(sample_rate * block_seconds))
+    output = np.empty_like(audio)
+    for start in range(0, audio.shape[0], block_length):
+        end = min(start + block_length, audio.shape[0])
+        output[start:end] = guard.process_block(audio[start:end], sample_rate)
     return output
 
 

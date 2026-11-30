@@ -163,10 +163,10 @@ def live(
             selected_intensity,
             output_device or config.default_device,
             blocksize,
-            vad_enabled,
-            commercial_guard == "on",
-            commercial_sensitivity,
-            profile_resolver,
+            vad=vad_enabled,
+            commercial_guard=commercial_guard == "on",
+            commercial_sensitivity=commercial_sensitivity,
+            profile_resolver=profile_resolver,
         )
     except (OSError, RuntimeError, ValueError) as error:
         raise click.ClickException(str(error)) from error

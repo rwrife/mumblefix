@@ -58,7 +58,7 @@ def list_devices() -> list[str]:
 def process_stream(
     recorder,
     player,
-    intensity: float,
+    intensity: float | Callable[[], float],
     sample_rate: int,
     blocksize: int,
     stop: threading.Event,
@@ -68,15 +68,15 @@ def process_stream(
     default_preset: str = "tv",
     vad_enabled: bool | None = None,
 ) -> None:
-    active_preset = default_preset
-    active_intensity = intensity
+    active_profile: tuple[str, float] | None = None
     next_profile_check = 0.0
     while not stop.is_set():
         now = time.monotonic()
         if profile_resolver is not None and now >= next_profile_check:
-            profile = profile_resolver()
-            active_preset, active_intensity = profile or (default_preset, intensity)
+            active_profile = profile_resolver()
             next_profile_check = now + 1.0
+        default_intensity = intensity() if callable(intensity) else intensity
+        active_preset, active_intensity = active_profile or (default_preset, default_intensity)
         block = np.asarray(recorder.record(numframes=blocksize), dtype=np.float32)
         if block.size == 0:
             continue
@@ -101,19 +101,26 @@ def run_live(
     commercial_guard: bool = False,
     commercial_sensitivity: float = 1.0,
     profile_resolver: LiveProfileResolver | None = None,
+    stop_event: threading.Event | None = None,
+    intensity_provider: Callable[[], float] | None = None,
+    status_callback: Callable[[str], None] | None = None,
 ) -> None:
     sc = _soundcard()
     level = resolve_intensity(preset, intensity)
     speaker = sc.default_speaker() if output_device is None else sc.get_speaker(output_device)
     microphone = get_loopback_microphone(sc.default_speaker(), sc)
     sample_rate = 48000
-    stop = threading.Event()
+    stop = stop_event if stop_event is not None else threading.Event()
     use_vad = vad is True or (
         vad is None and (preset == "night" or (profile_resolver is not None and profile_resolver.has_night_profile))
     )
     detector = VoiceActivityDetector(sample_rate) if use_vad else None
     guard = CommercialBlastGuard(commercial_sensitivity) if commercial_guard else None
-    print(f"Live processing with {microphone.name} → {speaker.name}; press Ctrl-C to stop.")
+    message = f"Live processing with {microphone.name} → {speaker.name}; press Ctrl-C to stop."
+    if status_callback is None:
+        print(message)
+    else:
+        status_callback(message)
     try:
         with microphone.recorder(samplerate=sample_rate, blocksize=blocksize) as recorder, speaker.player(
             samplerate=sample_rate, blocksize=blocksize
@@ -121,7 +128,7 @@ def run_live(
             process_stream(
                 recorder,
                 player,
-                level,
+                intensity_provider if intensity_provider is not None else level,
                 sample_rate,
                 blocksize,
                 stop,

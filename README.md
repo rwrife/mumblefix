@@ -9,7 +9,7 @@ limiter — controlled by **exactly one knob**, from *Quiet Night* to *Full Cine
 
 No 40-band equalizer. No driver-config text files. No cloud. Just make the voices audible.
 
-> Status: 🚧 early. See [`PLAN.md`](./PLAN.md) for the roadmap.
+> Status: File processing is available; live mode and the desktop GUI are in progress. See [`PLAN.md`](./PLAN.md) for the roadmap.
 
 ## Install and test
 
@@ -32,15 +32,16 @@ uv run pytest
 ## Planned usage
 
 ```bash
-# File mode (v0.1): fix a movie's audio track
+# Process a WAV, MP3, MKV, or MP4 audio track to WAV
 mumblefix movie.mkv -o movie.fixed.wav --preset night
 
 # Dial it in by hand (0 = full cinema, 1 = aggressive night mode)
 mumblefix movie.mkv -o out.wav --intensity 0.7
 
-# Live mode (v0.4): fix whatever's playing right now
-mumblefix live --preset tv
 ```
+
+WAV input works without extra system tools. Install `ffmpeg` and add it to `PATH` to decode MP3,
+MKV, MP4, and other ffmpeg-supported inputs. Output is always WAV.
 
 ## Presets
 

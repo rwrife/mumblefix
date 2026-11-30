@@ -11,6 +11,17 @@ No 40-band equalizer. No driver-config text files. No cloud. Just make the voice
 
 > Status: 🚧 early. See [`PLAN.md`](./PLAN.md) for the roadmap.
 
+## Install and test
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run:
+
+```bash
+uv sync --group dev
+uv run mumblefix --version
+uv run mumblefix hello
+uv run pytest
+```
+
 ## Why
 
 - The #1 movie-audio gripe on the internet: dialogue too quiet, effects too loud.

@@ -43,6 +43,19 @@ mumblefix movie.mkv -o out.wav --intensity 0.7
 WAV input works without extra system tools. Install `ffmpeg` and add it to `PATH` to decode MP3,
 MKV, MP4, and other ffmpeg-supported inputs. Output is always WAV.
 
+On Windows or Linux, live mode captures the system output monitor and plays the processed audio to
+the selected output device:
+
+```bash
+mumblefix devices
+mumblefix live --preset tv --output-device "Headphones"
+```
+
+Use a different output device (such as headphones) if the original audio is still audible from
+the capture device. Linux live mode requires a PulseAudio/PipeWire monitor source. At 48 kHz,
+`--blocksize 512` represents 10.7 ms per audio block; total latency depends on the system audio
+buffers. Increase the block size if the audio underruns.
+
 ## Presets
 
 - **`night`** — aggressive compression, quiet-friendly target. Kids asleep, thin walls.

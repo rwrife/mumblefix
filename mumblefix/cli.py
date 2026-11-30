@@ -7,6 +7,7 @@ from mumblefix import __version__
 from mumblefix.core.presets import PRESET_INTENSITIES, resolve_intensity
 from mumblefix.io.decode import decode_audio
 from mumblefix.io.encode import encode_wav
+from mumblefix.io.stream import list_devices, run_live
 from mumblefix.processor import process_audio
 
 
@@ -48,3 +49,22 @@ def process(input_path: Path, output_path: Path, preset: str, intensity: float |
     except (OSError, RuntimeError, ValueError) as error:
         raise click.ClickException(str(error)) from error
     click.echo(f"Wrote processed audio to {output_path}")
+
+
+@cli.command("devices")
+def show_devices() -> None:
+    """List available output and monitor devices for live mode."""
+    click.echo("\n".join(list_devices()))
+
+
+@cli.command()
+@click.option("--preset", type=click.Choice(tuple(PRESET_INTENSITIES)), default="tv", show_default=True)
+@click.option("--intensity", type=click.FloatRange(0, 1))
+@click.option("--output-device", help="Output device name; defaults to the system default speaker.")
+@click.option("--blocksize", type=click.IntRange(128, 8192), default=512, show_default=True)
+def live(preset: str, intensity: float | None, output_device: str | None, blocksize: int) -> None:
+    """Process the system output in real time."""
+    try:
+        run_live(preset, intensity, output_device, blocksize)
+    except (OSError, RuntimeError, ValueError) as error:
+        raise click.ClickException(str(error)) from error

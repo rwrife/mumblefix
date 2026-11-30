@@ -35,6 +35,9 @@ uv run pytest
 # Process a WAV, MP3, MKV, or MP4 audio track to WAV
 mumblefix movie.mkv -o movie.fixed.wav --preset night
 
+# Keep dialogue natural while compressing effects
+mumblefix movie.mkv -o movie.fixed.wav --preset night --vad on
+
 # Dial it in by hand (0 = full cinema, 1 = aggressive night mode)
 mumblefix movie.mkv -o out.wav --intensity 0.7
 
@@ -54,12 +57,17 @@ the selected output device:
 ```bash
 mumblefix devices
 mumblefix live --preset tv --output-device "Headphones"
+mumblefix live --preset night --vad on
 ```
 
 Use a different output device (such as headphones) if the original audio is still audible from
 the capture device. Linux live mode requires a PulseAudio/PipeWire monitor source. At 48 kHz,
 `--blocksize 512` represents 10.7 ms per audio block; total latency depends on the system audio
 buffers. Increase the block size if the audio underruns.
+
+Speech-aware compression is enabled by default for the `night` preset and can be controlled with
+`--vad on|off`. It uses WebRTC VAD; speech blocks retain a natural dynamic range, while effects
+blocks use the full compression setting.
 
 ## Configuration
 

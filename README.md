@@ -38,6 +38,11 @@ mumblefix movie.mkv -o movie.fixed.wav --preset night
 # Dial it in by hand (0 = full cinema, 1 = aggressive night mode)
 mumblefix movie.mkv -o out.wav --intensity 0.7
 
+# Inspect configuration and run a no-write analysis
+mumblefix presets
+mumblefix --list-devices
+mumblefix movie.mkv --dry-run --preset night
+
 ```
 
 WAV input works without extra system tools. Install `ffmpeg` and add it to `PATH` to decode MP3,
@@ -55,6 +60,24 @@ Use a different output device (such as headphones) if the original audio is stil
 the capture device. Linux live mode requires a PulseAudio/PipeWire monitor source. At 48 kHz,
 `--blocksize 512` represents 10.7 ms per audio block; total latency depends on the system audio
 buffers. Increase the block size if the audio underruns.
+
+## Configuration
+
+Settings are loaded from `~/.mumblefix.toml`. Command-line `--intensity` overrides a per-preset
+intensity, which overrides `default_intensity`, which overrides the built-in preset. Example:
+
+```toml
+default_device = "Headphones"
+default_preset = "night"
+default_intensity = 0.6
+target_dbfs = -24
+
+[presets.night]
+intensity = 0.9
+```
+
+`mumblefix presets` shows effective preset levels. `--dry-run` reports the input RMS loudness
+estimate, estimated compressor gain reduction, and output target without writing a file.
 
 ## Presets
 

@@ -24,7 +24,8 @@ uv run pytest
 
 Install the optional desktop app with `uv sync --extra gui --group dev`, then launch it with
 `uv run mumblefix-gui`. It starts live processing automatically and remembers the last preset and
-intensity.
+intensity. Toggle level-matched bypass in the app or press **Ctrl+Alt+B** to compare the original
+audio; the global hotkey requires the GUI extra.
 
 ## Why
 
@@ -38,6 +39,7 @@ intensity.
 ```bash
 # Process a WAV, MP3, MKV, or MP4 audio track to WAV
 mumblefix movie.mkv -o movie.fixed.wav --preset night
+mumblefix movie.mkv -o movie.bypass.wav --bypass-preview
 
 # Keep dialogue natural while compressing effects
 mumblefix movie.mkv -o movie.fixed.wav --preset night --vad on
@@ -66,6 +68,7 @@ the selected output device:
 mumblefix devices
 mumblefix live --preset tv --output-device "Headphones"
 mumblefix live --preset night --vad on
+mumblefix live --preset tv --bypass
 
 mumblefix live --preset tv --commercial-guard on
 ```
@@ -82,6 +85,10 @@ blocks use the full compression setting.
 The optional commercial-blast guard watches short-term RMS loudness for jumps over a 6 dB threshold
 and fades its extra reduction back as the new level settles. Set `--commercial-sensitivity` from
 0.5 (less sensitive) to 2 (more sensitive); the default is 1.
+
+Live bypass switches at the next audio block without restarting the stream and RMS-matches the raw
+audio to the processed block. `--bypass` starts the CLI in bypass; `--bypass-preview` writes an
+RMS-matched original-audio preview in file mode.
 
 Build the standalone, windowed executable on Windows with `build_gui.ps1`; it writes
 `dist/mumblefix-gui.exe`.

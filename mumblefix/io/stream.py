@@ -11,8 +11,9 @@ import numpy as np
 from mumblefix.core.presets import resolve_intensity
 from mumblefix.core.vad import VoiceActivityDetector
 from mumblefix.core.commercial_guard import CommercialBlastGuard
+from mumblefix.core.bypass import BypassControl
 from mumblefix.io.active_app import LiveProfileResolver
-from mumblefix.processor import process_live_block
+from mumblefix.processor import level_matched_bypass, process_live_block
 
 
 def _soundcard() -> ModuleType:
@@ -67,6 +68,7 @@ def process_stream(
     profile_resolver: Callable[[], tuple[str, float] | None] | None = None,
     default_preset: str = "tv",
     vad_enabled: bool | None = None,
+    bypass_control: BypassControl | None = None,
 ) -> None:
     active_profile: tuple[str, float] | None = None
     next_profile_check = 0.0
@@ -89,6 +91,8 @@ def process_stream(
         processed = process_live_block(block, sample_rate, active_intensity, speech_present=speech)
         if commercial_guard is not None:
             processed = commercial_guard.process_block(processed, sample_rate)
+        if bypass_control is not None and bypass_control.enabled:
+            processed = level_matched_bypass(block, processed)
         player.play(processed)
 
 
@@ -104,6 +108,7 @@ def run_live(
     stop_event: threading.Event | None = None,
     intensity_provider: Callable[[], float] | None = None,
     status_callback: Callable[[str], None] | None = None,
+    bypass_control: BypassControl | None = None,
 ) -> None:
     sc = _soundcard()
     level = resolve_intensity(preset, intensity)
@@ -137,6 +142,7 @@ def run_live(
                 profile_resolver,
                 preset,
                 vad,
+                bypass_control,
             )
     except KeyboardInterrupt:
         stop.set()

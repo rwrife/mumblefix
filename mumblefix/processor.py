@@ -16,6 +16,7 @@ def process_audio(
     vad: bool = False,
     detector: VoiceActivityDetector | None = None,
     commercial_guard: CommercialBlastGuard | None = None,
+    bypass_preview: bool = False,
 ) -> np.ndarray:
     if vad:
         processed = process_with_vad(samples, sample_rate, intensity, detector)
@@ -24,7 +25,18 @@ def process_audio(
     normalized = processed * gain_for_target(processed, target_dbfs)
     if commercial_guard is not None:
         normalized = process_with_commercial_guard(normalized, sample_rate, commercial_guard)
-    return limiter(normalized)
+    output = limiter(normalized)
+    return level_matched_bypass(samples, output) if bypass_preview else output
+
+
+def level_matched_bypass(samples: np.ndarray, reference: np.ndarray) -> np.ndarray:
+    """Return unprocessed audio RMS-matched to a processed reference block."""
+    audio = np.asarray(samples, dtype=np.float32)
+    processed = np.asarray(reference, dtype=np.float32)
+    if audio.shape != processed.shape:
+        raise ValueError("bypass audio and reference must have matching shapes")
+    matched = audio * gain_for_target(audio, measure_loudness(processed))
+    return limiter(matched)
 
 
 def process_with_vad(

@@ -2,13 +2,16 @@
 
 import sys
 import threading
+import time
 from types import ModuleType
+from collections.abc import Callable
 
 import numpy as np
 
 from mumblefix.core.presets import resolve_intensity
 from mumblefix.core.vad import VoiceActivityDetector
 from mumblefix.core.commercial_guard import CommercialBlastGuard
+from mumblefix.io.active_app import LiveProfileResolver
 from mumblefix.processor import process_live_block
 
 
@@ -61,8 +64,19 @@ def process_stream(
     stop: threading.Event,
     vad_detector: VoiceActivityDetector | None = None,
     commercial_guard: CommercialBlastGuard | None = None,
+    profile_resolver: Callable[[], tuple[str, float] | None] | None = None,
+    default_preset: str = "tv",
+    vad_enabled: bool | None = None,
 ) -> None:
+    active_preset = default_preset
+    active_intensity = intensity
+    next_profile_check = 0.0
     while not stop.is_set():
+        now = time.monotonic()
+        if profile_resolver is not None and now >= next_profile_check:
+            profile = profile_resolver()
+            active_preset, active_intensity = profile or (default_preset, intensity)
+            next_profile_check = now + 1.0
         block = np.asarray(recorder.record(numframes=blocksize), dtype=np.float32)
         if block.size == 0:
             continue
@@ -70,8 +84,9 @@ def process_stream(
             block = np.repeat(block[:, np.newaxis], 2, axis=1)
         elif block.shape[1] > 2:
             block = block[:, :2]
-        speech = vad_detector.process(block) if vad_detector is not None else False
-        processed = process_live_block(block, sample_rate, intensity, speech_present=speech)
+        use_vad = active_preset == "night" if vad_enabled is None else vad_enabled
+        speech = vad_detector.process(block) if vad_detector is not None and use_vad else False
+        processed = process_live_block(block, sample_rate, active_intensity, speech_present=speech)
         if commercial_guard is not None:
             processed = commercial_guard.process_block(processed, sample_rate)
         player.play(processed)
@@ -85,6 +100,7 @@ def run_live(
     vad: bool | None = None,
     commercial_guard: bool = False,
     commercial_sensitivity: float = 1.0,
+    profile_resolver: LiveProfileResolver | None = None,
 ) -> None:
     sc = _soundcard()
     level = resolve_intensity(preset, intensity)
@@ -92,7 +108,9 @@ def run_live(
     microphone = get_loopback_microphone(sc.default_speaker(), sc)
     sample_rate = 48000
     stop = threading.Event()
-    use_vad = preset == "night" if vad is None else vad
+    use_vad = vad is True or (
+        vad is None and (preset == "night" or (profile_resolver is not None and profile_resolver.has_night_profile))
+    )
     detector = VoiceActivityDetector(sample_rate) if use_vad else None
     guard = CommercialBlastGuard(commercial_sensitivity) if commercial_guard else None
     print(f"Live processing with {microphone.name} → {speaker.name}; press Ctrl-C to stop.")
@@ -100,6 +118,18 @@ def run_live(
         with microphone.recorder(samplerate=sample_rate, blocksize=blocksize) as recorder, speaker.player(
             samplerate=sample_rate, blocksize=blocksize
         ) as player:
-            process_stream(recorder, player, level, sample_rate, blocksize, stop, detector, guard)
+            process_stream(
+                recorder,
+                player,
+                level,
+                sample_rate,
+                blocksize,
+                stop,
+                detector,
+                guard,
+                profile_resolver,
+                preset,
+                vad,
+            )
     except KeyboardInterrupt:
         stop.set()

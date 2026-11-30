@@ -11,6 +11,7 @@ from mumblefix.io.encode import encode_wav
 from mumblefix.config import CONFIG_PATH, AppConfig, ConfigError, load_config
 from mumblefix.io.stream import list_devices as list_audio_devices
 from mumblefix.io.stream import run_live
+from mumblefix.io.active_app import LiveProfileResolver
 from mumblefix.processor import analyze_audio, process_audio
 
 
@@ -121,6 +122,18 @@ def show_presets() -> None:
         click.echo(f"{name}: intensity={config.intensity_for(name):.2f}, target={config.target_dbfs:.1f} dBFS")
 
 
+@cli.command("profiles")
+def show_profiles() -> None:
+    """List configured app-to-preset mappings."""
+    config = _load_config()
+    if not config.profiles:
+        click.echo("No per-app profiles configured.")
+        return
+    for app_id, profile in sorted(config.profiles.items(), key=lambda item: item[0].casefold()):
+        intensity = config.intensity_for(profile.preset, profile.intensity)
+        click.echo(f"{app_id}: preset={profile.preset}, intensity={intensity:.2f}")
+
+
 @cli.command()
 @click.option("--preset", type=click.Choice(tuple(PRESET_INTENSITIES)))
 @click.option("--intensity", type=click.FloatRange(0, 1))
@@ -143,15 +156,17 @@ def live(
         config = _load_config()
         selected_preset = preset or config.default_preset
         selected_intensity = config.intensity_for(selected_preset, intensity)
-        use_vad = selected_preset == "night" if vad is None else vad == "on"
+        profile_resolver = LiveProfileResolver(config) if config.profiles else None
+        vad_enabled = None if vad is None else vad == "on"
         run_live(
             selected_preset,
             selected_intensity,
             output_device or config.default_device,
             blocksize,
-            use_vad,
+            vad_enabled,
             commercial_guard == "on",
             commercial_sensitivity,
+            profile_resolver,
         )
     except (OSError, RuntimeError, ValueError) as error:
         raise click.ClickException(str(error)) from error

@@ -2,15 +2,24 @@
 
 import sys
 import threading
+from types import ModuleType
 
 import numpy as np
-import soundcard as sc
 
 from mumblefix.core.presets import resolve_intensity
 from mumblefix.processor import process_live_block
 
 
-def get_loopback_microphone(speaker):
+def _soundcard() -> ModuleType:
+    try:
+        import soundcard
+    except (ImportError, OSError) as error:
+        raise RuntimeError(f"audio devices are unavailable: {error}") from error
+    return soundcard
+
+
+def get_loopback_microphone(speaker, soundcard_module: ModuleType | None = None):
+    sc = soundcard_module or _soundcard()
     if sys.platform.startswith("win"):
         try:
             return sc.get_microphone(speaker.name, include_loopback=True)
@@ -31,6 +40,7 @@ def get_loopback_microphone(speaker):
 
 
 def list_devices() -> list[str]:
+    sc = _soundcard()
     lines = ["Output devices:"]
     lines.extend(f"  {speaker.name}" for speaker in sc.all_speakers())
     lines.append("Loopback input devices:")
@@ -54,9 +64,10 @@ def process_stream(recorder, player, intensity: float, sample_rate: int, blocksi
 
 
 def run_live(preset: str, intensity: float | None, output_device: str | None, blocksize: int) -> None:
+    sc = _soundcard()
     level = resolve_intensity(preset, intensity)
     speaker = sc.default_speaker() if output_device is None else sc.get_speaker(output_device)
-    microphone = get_loopback_microphone(sc.default_speaker())
+    microphone = get_loopback_microphone(sc.default_speaker(), sc)
     sample_rate = 48000
     stop = threading.Event()
     print(f"Live processing with {microphone.name} → {speaker.name}; press Ctrl-C to stop.")

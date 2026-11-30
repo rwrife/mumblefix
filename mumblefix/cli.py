@@ -106,7 +106,8 @@ def process(
         encode_wav(output_path, processed, sample_rate)
     except (OSError, RuntimeError, ValueError) as error:
         raise click.ClickException(str(error)) from error
-    click.echo(f"Wrote processed audio to {output_path}")
+    output_description = "level-matched bypass preview" if bypass_preview else "processed audio"
+    click.echo(f"Wrote {output_description} to {output_path}")
 
 
 @cli.command("devices")

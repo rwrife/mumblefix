@@ -4,6 +4,7 @@ import click
 from pathlib import Path
 
 from mumblefix import __version__
+from mumblefix.core.bypass import BypassControl
 from mumblefix.core.commercial_guard import CommercialBlastGuard
 from mumblefix.core.presets import PRESET_INTENSITIES
 from mumblefix.io.decode import decode_audio
@@ -58,6 +59,7 @@ def hello() -> None:
 @click.option("--vad", type=click.Choice(("on", "off")), help="Speech-aware compression; defaults on for night.")
 @click.option("--commercial-guard", type=click.Choice(("on", "off")), default="off", show_default=True)
 @click.option("--commercial-sensitivity", type=click.FloatRange(0.5, 2), default=1.0, show_default=True)
+@click.option("--bypass-preview", is_flag=True, help="Write a level-matched unprocessed preview.")
 def process(
     input_path: Path,
     output_path: Path | None,
@@ -67,6 +69,7 @@ def process(
     vad: str | None,
     commercial_guard: str,
     commercial_sensitivity: float,
+    bypass_preview: bool,
 ) -> None:
     """Process an audio file and write a WAV output."""
     config = _load_config()
@@ -98,11 +101,13 @@ def process(
             config.target_dbfs,
             use_vad,
             commercial_guard=guard,
+            bypass_preview=bypass_preview,
         )
         encode_wav(output_path, processed, sample_rate)
     except (OSError, RuntimeError, ValueError) as error:
         raise click.ClickException(str(error)) from error
-    click.echo(f"Wrote processed audio to {output_path}")
+    output_description = "level-matched bypass preview" if bypass_preview else "processed audio"
+    click.echo(f"Wrote {output_description} to {output_path}")
 
 
 @cli.command("devices")
@@ -140,6 +145,7 @@ def show_profiles() -> None:
 @click.option("--vad", type=click.Choice(("on", "off")), help="Speech-aware compression; defaults on for night.")
 @click.option("--commercial-guard", type=click.Choice(("on", "off")), default="off", show_default=True)
 @click.option("--commercial-sensitivity", type=click.FloatRange(0.5, 2), default=1.0, show_default=True)
+@click.option("--bypass", is_flag=True, help="Start in level-matched bypass mode.")
 @click.option("--output-device", help="Output device name; defaults to the system default speaker.")
 @click.option("--blocksize", type=click.IntRange(128, 8192), default=512, show_default=True)
 def live(
@@ -148,6 +154,7 @@ def live(
     vad: str | None,
     commercial_guard: str,
     commercial_sensitivity: float,
+    bypass: bool,
     output_device: str | None,
     blocksize: int,
 ) -> None:
@@ -167,6 +174,7 @@ def live(
             commercial_guard=commercial_guard == "on",
             commercial_sensitivity=commercial_sensitivity,
             profile_resolver=profile_resolver,
+            bypass_control=BypassControl(bypass),
         )
     except (OSError, RuntimeError, ValueError) as error:
         raise click.ClickException(str(error)) from error

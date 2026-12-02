@@ -6,6 +6,7 @@ import tkinter as tk
 from tkinter import messagebox, ttk
 
 from mumblefix.config import load_config
+from mumblefix.core.bypass import BypassControl
 from mumblefix.core.presets import PRESET_INTENSITIES
 from mumblefix.gui.settings import Settings, load_settings, save_settings, settings_path
 from mumblefix.io.active_app import LiveProfileResolver
@@ -22,10 +23,12 @@ class Application:
         self.settings = load_settings(self.path, default_settings)
         self.intensity = self.settings.intensity
         self.intensity_lock = threading.Lock()
+        self.bypass_control = BypassControl()
         self.stop_event = threading.Event()
         self.events: Queue[tuple[str, str]] = Queue()
         self.save_job: str | None = None
         self.icon = None
+        self.hotkey_listener = None
         self.tray_ready = False
         self.engine = threading.Thread(target=self.start_engine, name="mumblefix-audio", daemon=True)
 
@@ -44,6 +47,13 @@ class Application:
         self.label.pack()
         self.status = ttk.Label(frame, text="Starting live audio…")
         self.status.pack(pady=(4, 8))
+        bypass_controls = ttk.Frame(frame)
+        bypass_controls.pack(pady=(0, 8))
+        self.bypass_status = ttk.Label(bypass_controls, text="ON")
+        self.bypass_status.pack(side="left", padx=6)
+        ttk.Button(bypass_controls, text="Toggle bypass (Ctrl+Alt+B)", command=self.toggle_bypass).pack(side="left")
+        self.hotkey_status = ttk.Label(frame, text="")
+        self.hotkey_status.pack()
         buttons = ttk.Frame(frame)
         buttons.pack(pady=8)
         for preset in PRESET_INTENSITIES:
@@ -52,6 +62,7 @@ class Application:
             )
         ttk.Button(frame, text="Quit", command=self.quit).pack()
         self.update_label()
+        self.start_hotkey()
         self.start_tray()
         self.engine.start()
         root.after(100, self.poll_events)
@@ -110,6 +121,7 @@ class Application:
                 intensity_provider=self.current_intensity,
                 status_callback=lambda message: self.events.put(("status", message)),
                 profile_resolver=profile_resolver,
+                bypass_control=self.bypass_control,
             )
         except (OSError, RuntimeError, ValueError) as error:
             self.stop_event.set()
@@ -140,6 +152,19 @@ class Application:
         except (ImportError, OSError, RuntimeError) as error:
             self.events.put(("tray-error", str(error)))
 
+    def start_hotkey(self) -> None:
+        try:
+            from pynput import keyboard
+
+            self.hotkey_listener = keyboard.GlobalHotKeys({"<ctrl>+<alt>+b": self.toggle_bypass})
+            self.hotkey_listener.start()
+        except (ImportError, OSError, RuntimeError) as error:
+            self.events.put(("hotkey-error", str(error)))
+
+    def toggle_bypass(self) -> None:
+        enabled = self.bypass_control.toggle()
+        self.events.put(("bypass", "BYPASS" if enabled else "ON"))
+
     def tray_setup(self, icon) -> None:
         try:
             icon.visible = True
@@ -169,6 +194,10 @@ class Application:
                 elif event == "tray-error":
                     self.tray_ready = False
                     messagebox.showerror("System tray unavailable", message, parent=self.root)
+                elif event == "bypass":
+                    self.bypass_status.configure(text=message)
+                elif event == "hotkey-error":
+                    self.hotkey_status.configure(text=f"Global hotkey unavailable: {message}")
         except Empty:
             pass
         if self.root.winfo_exists():
@@ -193,6 +222,8 @@ class Application:
         self.stop_event.set()
         if self.icon is not None:
             self.icon.stop()
+        if self.hotkey_listener is not None:
+            self.hotkey_listener.stop()
         self.engine.join(timeout=2)
         self.root.destroy()
         return True
